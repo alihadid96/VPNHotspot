@@ -85,7 +85,7 @@ class HotspotService : Service() {
             }
             else -> {
                 if (!goForeground("Starting…")) return START_NOT_STICKY
-                if (jobs.isEmpty() && !shuttingDown) jobs += scope.launch { run() }
+                if (jobs.isEmpty() && !shuttingDown) jobs += scope.launch { runSharing() }
             }
         }
         return START_NOT_STICKY
@@ -110,7 +110,7 @@ class HotspotService : Service() {
 
     // ────────────────────────────── start ──────────────────────────────
 
-    private suspend fun run() {
+    private suspend fun runSharing() {
         Notifications.clearAlert(this)
         proxyClients.clear()
         state.value = SharingState(phase = Phase.STARTING, statusText = "Checking VPN…")

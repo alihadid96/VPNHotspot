@@ -143,7 +143,7 @@ class WifiDirectHotspot(
     }
 
     private fun toInfo(group: WifiP2pGroup, conn: WifiP2pInfo?): GroupInfo {
-        val ip = conn?.groupOwnerAddress?.takeIf { conn.groupFormed && it is Inet4Address }
+        val ip = conn?.takeIf { it.groupFormed }?.groupOwnerAddress?.takeIf { it is Inet4Address }
             ?: interfaceIp(group.`interface`)
         return GroupInfo(
             ssid = group.networkName ?: "",
