@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shield with Wi-Fi arcs. 108dp adaptive canvas, content inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#22C55E"
+        android:pathData="M54,26 L76,34 L76,52 C76,66 66.5,77.5 54,82 C41.5,77.5 32,66 32,52 L32,34 Z" />
+    <path
+        android:fillColor="#0A1328"
+        android:pathData="M54,30.5 L72,37 L72,52 C72,63.5 64.5,73 54,77.5 C43.5,73 36,63.5 36,52 L36,37 Z" />
+    <path
+        android:strokeColor="#3B82F6"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M42,50 C49,43.5 59,43.5 66,50" />
+    <path
+        android:strokeColor="#3B82F6"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M46.5,56 C51,52 57,52 61.5,56" />
+    <path
+        android:fillColor="#3B82F6"
+        android:pathData="M54,64 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0" />
+</vector>
