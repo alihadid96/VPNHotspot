@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vpnhotspot.share.AppGraph
+import com.vpnhotspot.share.data.ClientState
 import com.vpnhotspot.share.data.IpStatus
 import com.vpnhotspot.share.data.Phase
 import com.vpnhotspot.share.data.SharingState
@@ -116,6 +117,9 @@ fun HomeScreen(
     val vpnNetwork by AppGraph.vpnMonitor.vpnNetwork.collectAsStateWithLifecycle()
     val vpnConnected = vpnNetwork != null
     var dialog by remember { mutableStateOf<DialogSpec?>(null) }
+    val client by AppGraph.client.collectAsStateWithLifecycle()
+    // Share mode by default; open in Join mode if this phone is currently a client.
+    var shareMode by rememberSaveable { mutableStateOf(AppGraph.client.value is ClientState.Idle) }
 
     fun proceedStart() {
         when {
@@ -198,6 +202,16 @@ fun HomeScreen(
                 .padding(horizontal = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            val clientActive = client !is ClientState.Idle
+            ModeSwitch(
+                shareMode = shareMode,
+                locked = sharing.phase != Phase.IDLE || clientActive,
+                onChange = { shareMode = it },
+            )
+            Spacer(Modifier.height(14.dp))
+            if (!shareMode) {
+                ClientPanel()
+            } else {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 StatusTile(
                     modifier = Modifier.weight(1f),
@@ -272,6 +286,7 @@ fun HomeScreen(
             ) {
                 ConnectCard(sharing = sharing, onOpenQr = onOpenQr, onOpenHelp = onOpenHelp)
             }
+            } // end share mode
             Spacer(Modifier.height(28.dp))
         }
     }
@@ -513,6 +528,38 @@ private fun ConnectCard(sharing: SharingState, onOpenQr: () -> Unit, onOpenHelp:
                 colors = ButtonDefaults.buttonColors(containerColor = Palette.CardBorder),
                 modifier = Modifier.weight(1f),
             ) { Text("How to connect") }
+        }
+    }
+}
+
+/** Two-way switch: share this phone's VPN, or join another phone's VPN hotspot. */
+@Composable
+private fun ModeSwitch(shareMode: Boolean, locked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(CircleShape)
+            .background(Palette.Navy)
+            .padding(4.dp),
+    ) {
+        listOf(true to "Share my VPN", false to "Join a hotspot").forEach { (value, label) ->
+            val selected = shareMode == value
+            val bg by animateColorAsState(if (selected) Palette.Blue else Color.Transparent, tween(300), label = "mode")
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(CircleShape)
+                    .background(bg)
+                    .clickable(enabled = !locked && !selected) { onChange(value) }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    color = if (selected) Color.White else if (locked) Palette.Muted else Palette.TextSecondary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
     }
 }

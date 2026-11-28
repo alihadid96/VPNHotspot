@@ -17,7 +17,10 @@ VPN Hotspot uses the approach that does work without root:
 | **Kill switch** | If the VPN network disappears, the proxy closes every connection at once. A Wi-Fi Direct group does no NAT or forwarding, so devices have **no** internet path except the proxy. They can't leak around the VPN. |
 | **IP verification** | Before sharing, and every 10 min while sharing, the app fetches its public IPv4 through the VPN network and, where the VPN allows, through the direct network. Sharing is refused if the two match (a leak) or if the VPN has no internet. Protection is never shown as active without a successful check. |
 
-### What connected devices do
+### Join mode (Android clients, zero configuration)
+Install the same app on the other Android phone, join the `DIRECT-…` Wi-Fi, switch to **Join a hotspot** and tap **CONNECT**. The app starts a local `VpnService` and uses [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) (MIT) to send **all** of that phone's traffic (TCP, UDP, DNS) to the sharing phone's SOCKS5 proxy. The engine's own sockets are excluded from the tunnel and bound to the hotspot Wi-Fi. The proxy supports SOCKS5 UDP ASSOCIATE, with the outgoing UDP socket bound to the VPN network.
+
+### Other devices (manual proxy)
 1. Join the `DIRECT-xx-…` Wi-Fi (QR code in the app).
 2. Set the proxy to `192.168.49.1:8282`, or the auto-config URL `http://192.168.49.1:8282/proxy.pac`.
 3. Open `http://192.168.49.1:8282` (status page) or `api.ipify.org`. Either should show the VPN IP.
@@ -33,7 +36,7 @@ VPN Hotspot uses the approach that does work without root:
 - Some devices can't run Wi-Fi Direct and the system hotspot at the same time. Turn the system hotspot off.
 
 ## Building
-Push to `main`. GitHub Actions builds `VPNHotspot-v1.0.0.apk` and attaches it to a GitHub Release.
+Push to `main`. GitHub Actions fetches hev-socks5-tunnel 2.20.0, builds `VPNHotspot-v1.1.0.apk` and attaches it to a GitHub Release.
 
 Optional permanent signing key: add repo secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`. Without them each build is signed with a temporary debug key, so installing a newer build may need an uninstall first.
 

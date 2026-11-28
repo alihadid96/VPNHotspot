@@ -3,21 +3,26 @@ package com.vpnhotspot.share.proxy
 import android.net.Network
 import android.util.Log
 import java.io.BufferedInputStream
+import java.io.Closeable
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketAddress
 import java.net.SocketException
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * HTTP + SOCKS5 proxy on ONE port, listening only on the hotspot interface.
@@ -50,6 +55,7 @@ class ProxyServer(
         Thread(r, "proxy-worker").apply { isDaemon = true }
     }
     private val sockets: MutableSet<Socket> = Collections.newSetFromMap(ConcurrentHashMap())
+    private val udpSockets: MutableSet<Closeable> = Collections.newSetFromMap(ConcurrentHashMap())
     private val active = AtomicInteger(0)
 
     @Throws(IOException::class)
@@ -70,6 +76,8 @@ class ProxyServer(
         runCatching { serverSocket?.close() }
         for (s in sockets.toList()) runCatching { s.close() }
         sockets.clear()
+        for (u in udpSockets.toList()) runCatching { u.close() }
+        udpSockets.clear()
         pool.shutdownNow()
         active.set(0)
         listener.onConnectionsChanged(0)
@@ -112,7 +120,7 @@ class ProxyServer(
             val first = input.read()
             if (first < 0) return
             input.reset()
-            upstream = if (first == 0x05) socks5(input, out) else http(input, out)
+            upstream = if (first == 0x05) socks5(client, input, out) else http(input, out)
             if (upstream != null) {
                 client.soTimeout = 0
                 relay(client, input, upstream)
@@ -141,9 +149,7 @@ class ProxyServer(
         val addresses = net.getAllByName(host)
         var last: IOException? = null
         for (addr in addresses.sortedBy { if (it is Inet4Address) 0 else 1 }) {
-            if (addr.isLoopbackAddress || addr.isAnyLocalAddress || addr.isLinkLocalAddress ||
-                addr.isMulticastAddress || addr == bindAddress
-            ) {
+            if (isBlocked(addr)) {
                 last = Blocked("destination not allowed")
                 continue
             }
@@ -160,6 +166,104 @@ class ProxyServer(
             }
         }
         throw last ?: IOException("no address for $host")
+    }
+
+    private fun isBlocked(addr: InetAddress): Boolean =
+        addr.isLoopbackAddress || addr.isAnyLocalAddress || addr.isLinkLocalAddress ||
+            addr.isMulticastAddress || addr == bindAddress
+
+    /**
+     * SOCKS5 UDP relay (RFC 1928). The outgoing UDP socket is bound to the VPN network,
+     * so UDP (DNS, QUIC, games, calls) also leaves only through the VPN.
+     */
+    private fun udpAssociate(client: Socket, input: InputStream, out: OutputStream) {
+        val net = network ?: run { socksReply(out, 1); return }
+        val relay = DatagramSocket(InetSocketAddress(bindAddress, 0))
+        val upstream = DatagramSocket()
+        udpSockets.add(relay)
+        udpSockets.add(upstream)
+        try {
+            try {
+                net.bindSocket(upstream)
+            } catch (e: IOException) {
+                socksReply(out, 1); return
+            }
+            val port = relay.localPort
+            out.write(
+                byteArrayOf(5, 0, 0, 1) + bindAddress.address +
+                    byteArrayOf((port shr 8).toByte(), port.toByte())
+            )
+            out.flush()
+
+            val clientIp = client.inetAddress
+            val clientUdp = AtomicReference<SocketAddress?>(null)
+            val dnsCache = ConcurrentHashMap<String, InetAddress>()
+
+            pool.execute { // device -> internet (through VPN)
+                val buf = ByteArray(UDP_BUFFER)
+                val pkt = DatagramPacket(buf, buf.size)
+                while (!relay.isClosed) {
+                    pkt.length = buf.size
+                    try { relay.receive(pkt) } catch (_: IOException) { break }
+                    if (pkt.address != clientIp) continue
+                    clientUdp.set(pkt.socketAddress)
+                    val len = pkt.length
+                    if (len < 10 || buf[2].toInt() != 0) continue // no fragmentation support
+                    var off = 0
+                    val dest: InetAddress = try {
+                        when (buf[3].toInt()) {
+                            1 -> { off = 8; InetAddress.getByAddress(buf.copyOfRange(4, 8)) }
+                            4 -> { off = 20; InetAddress.getByAddress(buf.copyOfRange(4, 20)) }
+                            3 -> {
+                                val l = buf[4].toInt() and 0xFF
+                                off = 5 + l
+                                val host = String(buf, 5, l, Charsets.US_ASCII)
+                                dnsCache[host] ?: (network ?: break).getAllByName(host)
+                                    .sortedBy { if (it is Inet4Address) 0 else 1 }.first()
+                                    .also { if (dnsCache.size < 4096) dnsCache[host] = it }
+                            }
+                            else -> continue
+                        }
+                    } catch (_: IOException) { continue }
+                    if (off + 2 > len || isBlocked(dest)) continue
+                    val dport = ((buf[off].toInt() and 0xFF) shl 8) or (buf[off + 1].toInt() and 0xFF)
+                    off += 2
+                    try {
+                        upstream.send(DatagramPacket(buf, off, len - off, dest, dport))
+                    } catch (_: IOException) {
+                        if (upstream.isClosed) break
+                    }
+                }
+            }
+            pool.execute { // internet -> device
+                val buf = ByteArray(UDP_BUFFER)
+                val pkt = DatagramPacket(buf, buf.size)
+                while (!upstream.isClosed) {
+                    pkt.length = buf.size
+                    try { upstream.receive(pkt) } catch (_: IOException) { break }
+                    val dst = clientUdp.get() ?: continue
+                    val src = pkt.address
+                    val addr = src.address
+                    val header = byteArrayOf(0, 0, 0, (if (addr.size == 4) 1 else 4).toByte()) + addr +
+                        byteArrayOf((pkt.port shr 8).toByte(), pkt.port.toByte())
+                    val data = header + buf.copyOfRange(0, pkt.length)
+                    try {
+                        relay.send(DatagramPacket(data, data.size, dst))
+                    } catch (_: IOException) {
+                        if (relay.isClosed) break
+                    }
+                }
+            }
+            // The association lives as long as the TCP control connection.
+            client.soTimeout = 0
+            while (input.read() >= 0) { /* discard */ }
+        } catch (_: IOException) {
+        } finally {
+            runCatching { relay.close() }
+            runCatching { upstream.close() }
+            udpSockets.remove(relay)
+            udpSockets.remove(upstream)
+        }
     }
 
     private fun relay(client: Socket, clientIn: InputStream, upstream: Socket) {
@@ -195,7 +299,7 @@ class ProxyServer(
 
     // ───────────────────────────── SOCKS5 ─────────────────────────────
 
-    private fun socks5(input: InputStream, out: OutputStream): Socket? {
+    private fun socks5(client: Socket, input: InputStream, out: OutputStream): Socket? {
         // Greeting: VER NMETHODS METHODS...
         val ver = readByte(input)
         if (ver != 5) return null
@@ -217,7 +321,11 @@ class ProxyServer(
             else -> { socksReply(out, 8); return null }
         }
         val port = (readByte(input) shl 8) or readByte(input)
-        if (cmd != 1) { // only CONNECT (TCP) is supported
+        if (cmd == 3) { // UDP ASSOCIATE: runs until the control connection closes
+            udpAssociate(client, input, out)
+            return null
+        }
+        if (cmd != 1) { // CONNECT (TCP) and UDP ASSOCIATE are supported
             socksReply(out, 7); return null
         }
         return try {
@@ -413,6 +521,7 @@ class ProxyServer(
     companion object {
         private const val TAG = "ProxyServer"
         private const val BUFFER = 16 * 1024
+        private const val UDP_BUFFER = 65_535
         private const val MAX_HEADER = 64 * 1024
         private const val MAX_CONNECTIONS = 512
         private const val HANDSHAKE_TIMEOUT_MS = 30_000

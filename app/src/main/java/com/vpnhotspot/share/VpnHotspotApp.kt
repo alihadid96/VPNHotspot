@@ -3,6 +3,7 @@ package com.vpnhotspot.share
 import android.app.Application
 import android.content.Context
 import android.net.Network
+import com.vpnhotspot.share.data.ClientState
 import com.vpnhotspot.share.data.IpStatus
 import com.vpnhotspot.share.data.Phase
 import com.vpnhotspot.share.data.SettingsStore
@@ -36,6 +37,7 @@ object AppGraph {
 
     val sharing = MutableStateFlow(SharingState())
     val ipStatus = MutableStateFlow<IpStatus>(IpStatus.Unknown)
+    val client = MutableStateFlow<ClientState>(ClientState.Idle())
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private var checkJob: Job? = null

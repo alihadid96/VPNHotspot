@@ -89,7 +89,12 @@ fun HelpScreen(onBack: () -> Unit) = InfoPage("How to connect", onBack) {
                 "proxy, so they can't leak around the VPN."
         )
     }
-    SectionLabel("On each device")
+    SectionLabel("Easiest: Android phones")
+    AppCard(Modifier.fillMaxWidth()) {
+        Heading("Use \"Join a hotspot\" mode")
+        Paragraph("Install VPN Hotspot on the other Android phone too. Join the DIRECT-… Wi-Fi, open the app, switch to \"Join a hotspot\" and tap CONNECT. That's it: no proxy settings, and every app works, including UDP (calls, games). DNS also goes through the VPN.")
+    }
+    SectionLabel("Other devices (laptops, iPhone)")
     AppCard(Modifier.fillMaxWidth()) {
         Heading("1. Join the Wi-Fi")
         Paragraph("Scan the QR code, or pick the \"DIRECT-…\" network and type the password.")
@@ -110,8 +115,7 @@ fun HelpScreen(onBack: () -> Unit) = InfoPage("How to connect", onBack) {
     }
     SectionLabel("Limitations")
     AppCard(Modifier.fillMaxWidth()) {
-        Paragraph("• TCP only: web, most apps, streaming and downloads work. UDP (online games, some voice/video calls) does not.")
-        Paragraph("• Apps that ignore the system proxy will have no internet on the connected device (safe, but they won't work).")
+        Paragraph("• With manual proxy setup: TCP only, and apps that ignore the system proxy get no internet. \"Join a hotspot\" mode on Android has neither limitation.")
         Paragraph("• The VPN must cover VPN Hotspot. If your VPN uses split tunnelling, don't exclude this app.")
         Paragraph("• The hotspot name must start with \"DIRECT-xx-\". This is an Android rule for hotspots made without root.")
         Paragraph("• Wi-Fi must be on. On Android 10–12, Location must also be on. Some phones can't run Wi-Fi Direct at the same time as the system hotspot.")
@@ -188,6 +192,9 @@ fun LicensesScreen(onBack: () -> Unit) = InfoPage("Open-source licenses", onBack
         "Kotlin & kotlinx.coroutines" to "Apache License 2.0 – JetBrains s.r.o.",
         "Material Design Icons" to "Apache License 2.0 – Google",
         "ZXing (QR code generation)" to "Apache License 2.0 – ZXing authors",
+        "hev-socks5-tunnel (Join mode tunnel engine)" to "MIT License – Copyright (c) 2022 hev",
+        "lwIP (used by hev-socks5-tunnel)" to "BSD 3-Clause License – Swedish Institute of Computer Science",
+        "libyaml (used by hev-socks5-tunnel)" to "MIT License – Ingy döt Net, Kirill Simonov",
     )
     AppCard(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         libs.forEachIndexed { i, (name, license) ->
@@ -199,5 +206,7 @@ fun LicensesScreen(onBack: () -> Unit) = InfoPage("Open-source licenses", onBack
         }
     }
     Spacer(Modifier.height(12.dp))
-    Paragraph("Full license text: https://www.apache.org/licenses/LICENSE-2.0")
+    Paragraph("Apache 2.0: https://www.apache.org/licenses/LICENSE-2.0")
+    Paragraph("MIT: https://opensource.org/license/mit")
+    Paragraph("BSD 3-Clause: https://opensource.org/license/bsd-3-clause")
 }

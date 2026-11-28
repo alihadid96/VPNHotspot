@@ -47,3 +47,16 @@ data class SharingState(
     val hotspotOn: Boolean get() = phase == Phase.SHARING || phase == Phase.PAUSED_VPN_LOST
     val connectedCount: Int get() = maxOf(wifiClients.size, proxyClients.size)
 }
+
+/** State of "Join hotspot" (client) mode on a device that connects to a sharing phone. */
+sealed interface ClientState {
+    data class Idle(val message: String? = null) : ClientState
+    data class Connecting(val step: String) : ClientState
+    data class Connected(
+        val host: String,
+        val port: Int,
+        val exitIp: String? = null,
+        val txBytes: Long = 0,
+        val rxBytes: Long = 0,
+    ) : ClientState
+}
